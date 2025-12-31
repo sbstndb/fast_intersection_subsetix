@@ -1,18 +1,15 @@
-#include "fast_intersection/naive_intersection.hpp"
-#include "fast_intersection/mesh_generator.hpp"
+#include "test_common.hpp"
 #include <gtest/gtest.h>
 
 using namespace fast_intersection;
+using namespace fit;
 
 // ============================================================================
 // TESTS STRATEGIES D'INTERSECTION
 // ============================================================================
 
-class IntersectionStrategyTest : public ::testing::Test {
-protected:
-    MeshGenerator gen_{42};
-    NaiveIntersectionStrategy strategy_;
-};
+// Utilise le fixture générique avec la stratégie Naive
+DECLARE_STRATEGY_TESTS(NaiveIntersectionStrategy, IntersectionStrategyTest);
 
 // ============================================================================
 // CAS SIMPLES
@@ -24,8 +21,7 @@ TEST_F(IntersectionStrategyTest, EmptyAndEmpty) {
 
     auto result = strategy_.intersect(empty_a, empty_b);
 
-    EXPECT_TRUE(result.is_empty());
-    EXPECT_EQ(result.total_area(), 0.0);
+    EXPECT_EMPTY(result);
 }
 
 TEST_F(IntersectionStrategyTest, EmptyAndNonEmpty) {
@@ -34,7 +30,7 @@ TEST_F(IntersectionStrategyTest, EmptyAndNonEmpty) {
 
     auto result = strategy_.intersect(empty, rect);
 
-    EXPECT_TRUE(result.is_empty());
+    EXPECT_EMPTY(result);
 }
 
 TEST_F(IntersectionStrategyTest, NonEmptyAndEmpty) {
@@ -43,7 +39,7 @@ TEST_F(IntersectionStrategyTest, NonEmptyAndEmpty) {
 
     auto result = strategy_.intersect(rect, empty);
 
-    EXPECT_TRUE(result.is_empty());
+    EXPECT_EMPTY(result);
 }
 
 TEST_F(IntersectionStrategyTest, IdenticalRectangles) {
@@ -51,8 +47,8 @@ TEST_F(IntersectionStrategyTest, IdenticalRectangles) {
 
     auto result = strategy_.intersect(rect, rect);
 
-    EXPECT_EQ(result, rect);
-    EXPECT_DOUBLE_EQ(result.total_area(), 1000.0);  // 100 * 10 = 1000
+    EXPECT_MESH_EQ(result, rect);
+    EXPECT_AREA(result, 1000.0);  // 100 * 10 = 1000
 }
 
 // ============================================================================
@@ -69,14 +65,10 @@ TEST_F(IntersectionStrategyTest, OverlappingRectangles) {
 
     auto result = strategy_.intersect(a, b);
 
-    EXPECT_DOUBLE_EQ(result.total_area(), 550.0);
+    EXPECT_AREA(result, 550.0);
 
-    // Vérifier les bornes
-    auto* intervals = result.get_intervals(10);
-    ASSERT_NE(intervals, nullptr);
-    ASSERT_EQ(intervals->size(), 1);
-    EXPECT_FLOAT_EQ((*intervals)[0].start, 50.0f);
-    EXPECT_FLOAT_EQ((*intervals)[0].end, 100.0f);
+    // Vérifier les bornes avec macro personnalisée
+    EXPECT_INTERVAL(result, 10, 0, 50.0f, 100.0f);
 
     // Y va de 10 à 20 (11 lignes)
     EXPECT_EQ(result.line_count(), 11);
@@ -87,7 +79,7 @@ TEST_F(IntersectionStrategyTest, DisjointRectangles) {
 
     auto result = strategy_.intersect(a, b);
 
-    EXPECT_TRUE(result.is_empty());
+    EXPECT_EMPTY(result);
 }
 
 TEST_F(IntersectionStrategyTest, ContainedRectangles) {
@@ -106,8 +98,7 @@ TEST_F(IntersectionStrategyTest, ContainedRectangles) {
 TEST_F(IntersectionStrategyTest, TouchingIntervalsIntersection) {
     // A: [0, 30] [30, 60] [60, 100]
     // B: [25, 45] [55, 75]
-    // Attendu: [25, 30] [30, 45] [55, 60] [60, 75]
-    // Après normalisation: [25, 45] [55, 75]
+    // Attendu: [25, 45] [55, 75]
 
     Mesh2D a;
     a.add_interval(0, Interval{0.0f, 30.0f});
@@ -122,15 +113,8 @@ TEST_F(IntersectionStrategyTest, TouchingIntervalsIntersection) {
 
     auto result = strategy_.intersect(a, b);
 
-    auto* intervals = result.get_intervals(0);
-    ASSERT_NE(intervals, nullptr);
-    ASSERT_EQ(intervals->size(), 2);
-
-    EXPECT_FLOAT_EQ((*intervals)[0].start, 25.0f);
-    EXPECT_FLOAT_EQ((*intervals)[0].end, 45.0f);
-
-    EXPECT_FLOAT_EQ((*intervals)[1].start, 55.0f);
-    EXPECT_FLOAT_EQ((*intervals)[1].end, 75.0f);
+    EXPECT_INTERVAL(result, 0, 0, 25.0f, 45.0f);
+    EXPECT_INTERVAL(result, 0, 1, 55.0f, 75.0f);
 }
 
 TEST_F(IntersectionStrategyTest, FourIntervalsPerLine) {
@@ -149,11 +133,7 @@ TEST_F(IntersectionStrategyTest, FourIntervalsPerLine) {
 
 TEST_F(IntersectionStrategyTest, Commutativity) {
     auto [a, b] = gen_.create_overlapping_rectangles();
-
-    auto result_ab = strategy_.intersect(a, b);
-    auto result_ba = strategy_.intersect(b, a);
-
-    EXPECT_EQ(result_ab, result_ba);
+    TEST_COMMUTATIVITY(strategy_, a, b);
 }
 
 // ============================================================================
@@ -161,37 +141,17 @@ TEST_F(IntersectionStrategyTest, Commutativity) {
 // ============================================================================
 
 TEST_F(IntersectionStrategyTest, RandomGeometryCommutativity) {
-    auto params = RandomGeometryParams::default_params();
-    params.y_max = 20;  // Plus petit pour les tests
-
-    auto a = gen_.create_random_geometry(params);
-    params.seed = 123;  // Seed différent pour B
-    auto b = gen_.create_random_geometry(params);
-
-    auto result_ab = strategy_.intersect(a, b);
-    auto result_ba = strategy_.intersect(b, a);
-
-    EXPECT_EQ(result_ab, result_ba);
+    auto [a, b] = make_random_pair(20);
+    TEST_COMMUTATIVITY(strategy_, a, b);
 }
 
 TEST_F(IntersectionStrategyTest, RandomGeometryResultSubset) {
-    auto params = RandomGeometryParams::default_params();
-    params.y_max = 20;
-
-    auto a = gen_.create_random_geometry(params);
-    params.seed = 123;  // Seed différent pour B
-    auto b = gen_.create_random_geometry(params);
-
+    auto [a, b] = make_random_pair(20);
     auto result = strategy_.intersect(a, b);
 
-    // L'intersection doit être un sous-ensemble de A
-    double area_a = a.total_area();
-    double area_result = result.total_area();
-    EXPECT_LE(area_result, area_a);
-
-    // L'intersection doit être un sous-ensemble de B
-    double area_b = b.total_area();
-    EXPECT_LE(area_result, area_b);
+    // L'intersection doit être un sous-ensemble de A et de B
+    TEST_SUBSET_OF_A(strategy_, a, b);
+    TEST_SUBSET_OF_B(strategy_, a, b);
 }
 
 // ============================================================================
@@ -207,12 +167,7 @@ TEST_F(IntersectionStrategyTest, ResultIsValid) {
 }
 
 TEST_F(IntersectionStrategyTest, RandomGeometryResultIsValid) {
-    auto params = RandomGeometryParams::default_params();
-    params.y_max = 50;
-
-    auto a = gen_.create_random_geometry(params);
-    params.seed = 123;  // Seed différent pour B
-    auto b = gen_.create_random_geometry(params);
+    auto [a, b] = make_random_pair(50);
 
     auto result = strategy_.intersect(a, b);
 
