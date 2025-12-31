@@ -1,0 +1,63 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "debug",
+      "displayName": "Debug",
+      "binaryDir": "${sourceDir}/build/debug",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BUILD_TESTING": "ON",
+        "BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "o3-native",
+      "displayName": "O3 Native (Recommended)",
+      "binaryDir": "${sourceDir}/build/o3-native",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -march=native -DNDEBUG",
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTING": "ON",
+        "BUILD_BENCHMARKS": "ON"
+      }
+    },
+    {
+      "name": "gcc-ofast-native",
+      "displayName": "GCC Ofast Native (Aggressive)",
+      "binaryDir": "${sourceDir}/build/gcc-ofast-native",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_CXX_FLAGS_RELEASE": "-Ofast -march=native -mtune=native -DNDEBUG -ffast-math",
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTING": "OFF",
+        "BUILD_BENCHMARKS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "o3-native",
+      "configurePreset": "o3-native",
+      "configuration": "Release"
+    },
+    {
+      "name": "gcc-ofast-native",
+      "configurePreset": "gcc-ofast-native",
+      "configuration": "Release"
+    }
+  ]
+}

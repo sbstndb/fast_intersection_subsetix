@@ -32,3 +32,6 @@ Makefile
 # Test outputs
 *.xml
 *.log
+
+# CMake User Presets (local configuration)
+CMakeUserPresets.json
